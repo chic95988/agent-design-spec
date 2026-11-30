@@ -1,0 +1,84 @@
+# ==============================================================================
+# L2-Tool 标准清单样板（工具增强任务型 Workspace）
+# 适用场景：故障日志诊断、跨系统工单分流、数据分析、配置生成与校验
+# 特征：Agent 可灵活编排本地工具与 MCP 查询，但一切外部写操作均由宿主按 action_gates 硬拦截
+# ==============================================================================
+
+[workspace]
+id = "incident-triage-workspace"
+name = "线上故障初筛与工单分流助手"
+version = "0.1.0"
+spec_version = "1.0"
+profile = "L2-Tool"
+domain = "sre-operations"
+owners = ["platform-sre-team"]
+description = "聚合检索监控日志、通过本地确定性工具做特征归因，并在人工授权后创建标准缺陷工单。"
+
+[hosts]
+supported = ["codex_app_server", "codex_cli", "claude_code", "openclaw"]
+skills_dirs = [".agents/skills", ".claude/skills"]
+
+[hosts.instructions]
+default = "AGENTS.md"
+claude_code = "CLAUDE.md"
+
+[mounts]
+readonly = [
+  "workspace.toml",
+  "AGENTS.md",
+  "CLAUDE.md",
+  ".agents",
+  ".claude",
+  "bin",
+  ".runtime",
+  "schemas",
+  "references",
+  "templates",
+]
+run_rw = "runs"
+
+[runtime]
+entrypoint = "bin/triage-cli"
+windows_entrypoint = "bin/triage-cli.cmd"
+kind = "python_offline_wheels"
+bootstrap_args = ["--bootstrap"]
+doctor_args = ["doctor"]
+
+[runtime.host_requirements]
+python = ">=3.12,<3.14"
+os = ["linux", "macos", "windows"]
+
+[capabilities.network]
+mode = "allowlist"
+allowed_hosts = ["log-gateway.internal.example.com"]
+
+[[capabilities.secrets]]
+name = "LOG_GATEWAY_TOKEN"
+required = true
+description = "只读检索线上聚合日志网关所需的访问令牌（由宿主注入，严禁硬编码）。"
+
+[[capabilities.mcp_servers]]
+id = "enterprise-jira"
+required = true
+read_only_tools = ["search_issues", "get_issue", "list_components"]
+mutating_tools = ["create_issue", "add_comment", "transition_issue"]
+description = "企业研发缺陷与工单系统连接器。"
+
+[permissions.action_gates]
+# 只读查询与本地确定性校验允许无感执行
+auto_allow = [
+  "bin/triage-cli --version",
+  "bin/triage-cli --help",
+  "bin/triage-cli doctor*",
+  "bin/triage-cli parse-log*",
+  "bin/triage-cli validate-report*",
+  "mcp:enterprise-jira:search_issues",
+  "mcp:enterprise-jira:get_issue",
+  "mcp:enterprise-jira:list_components",
+]
+# 任何写入外部系统的操作必须由宿主 Harness 在执行前强制挂起并由人类确认
+require_approval = [
+  "mcp:enterprise-jira:create_issue",
+  "mcp:enterprise-jira:add_comment",
+  "mcp:enterprise-jira:transition_issue",
+]

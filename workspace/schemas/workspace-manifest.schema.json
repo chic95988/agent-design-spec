@@ -1,0 +1,448 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-design-spec.internal/workspace/v1.0/workspace-manifest.schema.json",
+  "title": "Enterprise Agent Workspace Manifest (workspace.toml)",
+  "description": "Machine-verifiable schema for workspace.toml under Enterprise Agent Workspace Specification v1.0.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["workspace", "hosts", "mounts"],
+  "properties": {
+    "workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "version", "spec_version", "profile", "description"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,62}$",
+          "description": "Globally unique kebab-case workspace identifier, e.g. 'uds-workspace'."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Human-readable display name of the workspace."
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+          "description": "Semantic version of the workspace package."
+        },
+        "spec_version": {
+          "type": "string",
+          "const": "1.0",
+          "description": "Target Enterprise Agent Workspace Specification version."
+        },
+        "profile": {
+          "type": "string",
+          "enum": ["L1-Lite", "L2-Tool", "L3-Governed"],
+          "description": "Governance profile tier governing allowed capabilities and required gates."
+        },
+        "domain": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Business or engineering domain identifier."
+        },
+        "owners": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Owning team identifiers or maintainer handles."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Concise summary of the workspace's purpose and boundaries."
+        }
+      }
+    },
+    "hosts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["supported", "instructions", "skills_dirs"],
+      "properties": {
+        "supported": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["codex_app_server", "codex_cli", "claude_code", "openclaw"]
+          }
+        },
+        "instructions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["default", "claude_code"],
+          "properties": {
+            "default": {
+              "type": "string",
+              "const": "AGENTS.md"
+            },
+            "claude_code": {
+              "type": "string",
+              "const": "CLAUDE.md"
+            }
+          }
+        },
+        "skills_dirs": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "contains": {
+            "const": ".agents/skills"
+          },
+          "items": {
+            "type": "string",
+            "enum": [".agents/skills", ".claude/skills"]
+          }
+        }
+      }
+    },
+    "mounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["readonly", "run_rw"],
+      "properties": {
+        "readonly": {
+          "type": "array",
+          "minItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "workspace.toml",
+              "AGENTS.md",
+              "CLAUDE.md",
+              ".agents",
+              ".claude",
+              "bin",
+              ".runtime",
+              "schemas",
+              "policies",
+              "references",
+              "templates"
+            ]
+          },
+          "description": "Top-level read-only paths mounted immutably by the host platform."
+        },
+        "shared_rw": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "scope", "description"],
+          "properties": {
+            "path": {
+              "type": "string",
+              "const": "shared"
+            },
+            "scope": {
+              "type": "string",
+              "enum": ["project", "tenant", "workspace"],
+              "description": "Isolation boundary when mounted by the multi-tenant enterprise platform."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "run_rw": {
+          "type": "string",
+          "const": "runs",
+          "description": "Per-run isolated writable sandbox root directory."
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entrypoint", "kind", "bootstrap_args", "doctor_args"],
+      "properties": {
+        "entrypoint": {
+          "type": "string",
+          "pattern": "^bin/[a-zA-Z0-9._-]+$",
+          "description": "POSIX executable path relative to workspace root."
+        },
+        "windows_entrypoint": {
+          "type": "string",
+          "pattern": "^bin/[a-zA-Z0-9._-]+\\.(cmd|bat|exe)$",
+          "description": "Optional Windows launcher path relative to workspace root."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["python_offline_wheels", "native_binary", "node_bundle", "shell"]
+        },
+        "host_requirements": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "python": {
+              "type": "string",
+              "minLength": 1
+            },
+            "node": {
+              "type": "string",
+              "minLength": 1
+            },
+            "os": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": ["linux", "macos", "windows"]
+              }
+            }
+          }
+        },
+        "bootstrap_args": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "doctor_args": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["network"],
+      "properties": {
+        "network": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode"],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["none", "allowlist"]
+            },
+            "allowed_hosts": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": { "mode": { "const": "allowlist" } }
+              },
+              "then": {
+                "required": ["allowed_hosts"],
+                "properties": {
+                  "allowed_hosts": { "minItems": 1 }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": { "mode": { "const": "none" } }
+              },
+              "then": {
+                "properties": {
+                  "allowed_hosts": { "maxItems": 0 }
+                }
+              }
+            }
+          ]
+        },
+        "secrets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "required", "description"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]*$"
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "mcp_servers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "required", "read_only_tools", "mutating_tools", "description"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]*$"
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "read_only_tools": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": { "type": "string", "minLength": 1 }
+              },
+              "mutating_tools": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": { "type": "string", "minLength": 1 }
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action_gates"],
+      "properties": {
+        "action_gates": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["auto_allow", "require_approval"],
+          "properties": {
+            "auto_allow": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 },
+              "description": "Read-only or local deterministic command/MCP tool patterns safe for unattended execution."
+            },
+            "require_approval": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 },
+              "description": "External write or destructive command/MCP patterns that MUST be intercepted by the Host Harness before execution."
+            }
+          }
+        }
+      }
+    },
+    "governance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status_file", "hash_bound_approvals", "platform_enforced_gates"],
+      "properties": {
+        "status_file": {
+          "type": "string",
+          "const": "status.json"
+        },
+        "hash_bound_approvals": {
+          "type": "boolean"
+        },
+        "platform_enforced_gates": {
+          "type": "boolean"
+        },
+        "restricted_subcommands": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "CLI subcommands blocked from direct LLM execution when platform_enforced_gates is true."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "platform_enforced_gates": { "const": true } }
+          },
+          "then": {
+            "required": ["restricted_subcommands"],
+            "properties": {
+              "restricted_subcommands": { "minItems": 1 }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "workspace": {
+            "properties": { "profile": { "const": "L1-Lite" } }
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            { "required": ["runtime"] },
+            { "required": ["governance"] }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "workspace": {
+            "properties": { "profile": { "enum": ["L2-Tool", "L3-Governed"] } }
+          }
+        }
+      },
+      "then": {
+        "required": ["capabilities", "permissions"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "workspace": {
+            "properties": { "profile": { "const": "L3-Governed" } }
+          }
+        }
+      },
+      "then": {
+        "required": ["runtime", "capabilities", "permissions", "governance"],
+        "properties": {
+          "mounts": {
+            "properties": {
+              "readonly": {
+                "allOf": [
+                  { "contains": { "const": "bin" } },
+                  { "contains": { "const": "schemas" } }
+                ]
+              }
+            }
+          },
+          "governance": {
+            "properties": {
+              "hash_bound_approvals": { "const": true }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

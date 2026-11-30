@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-design-spec.internal/workspace/v1.0/run-status.schema.json",
+  "title": "Agent Workspace Run Status & Gate Descriptor (runs/<run_id>/status.json)",
+  "description": "Standardized run-state, human checkpoint (HITL), and deliverable protocol between a Workspace and the Enterprise Agent Platform.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "workspace_id",
+    "workspace_version",
+    "run_id",
+    "profile",
+    "phase",
+    "state",
+    "updated_at",
+    "summary",
+    "deliverables"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "workspace_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,62}$"
+    },
+    "workspace_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "profile": {
+      "type": "string",
+      "enum": ["L2-Tool", "L3-Governed"]
+    },
+    "phase": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Current workflow milestone or stage identifier."
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "initialized",
+        "running",
+        "awaiting_clarification",
+        "awaiting_approval",
+        "blocked",
+        "completed",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-readable status summary safe for display in Platform UI without leaking confidential payload cells."
+    },
+    "pending_gate": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": [
+        "gate_id",
+        "gate_type",
+        "title",
+        "view_path",
+        "view_sha256",
+        "approval_action"
+      ],
+      "properties": {
+        "gate_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "gate_type": {
+          "type": "string",
+          "enum": [
+            "milestone_approval",
+            "warning_acceptance",
+            "parameter_confirmation",
+            "release_authorization"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "view_path": {
+          "type": "string",
+          "pattern": "^views/[A-Za-z0-9._/-]+$",
+          "description": "Relative path within runs/<run_id>/ pointing to the exact artifact presented for human review."
+        },
+        "view_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Deterministic SHA-256 hex digest of the review view bound to approval."
+        },
+        "approval_action": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["argv"],
+          "properties": {
+            "argv": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Command vector executed by the Platform backend substituting {platform.user_id}, {platform.approval_id}, and {platform.operation_id}."
+            }
+          }
+        },
+        "rejection_action": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["argv"],
+          "properties": {
+            "argv": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "deliverables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label", "path", "sha256"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^outputs/[A-Za-z0-9._/-]+$",
+            "description": "Relative path within runs/<run_id>/outputs/ ready for user download."
+          },
+          "media_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "severity", "message"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["info", "warning", "error"]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "pointer": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "state": { "const": "awaiting_approval" } }
+      },
+      "then": {
+        "required": ["pending_gate"],
+        "properties": {
+          "pending_gate": { "type": "object" }
+        }
+      }
+    }
+  ]
+}

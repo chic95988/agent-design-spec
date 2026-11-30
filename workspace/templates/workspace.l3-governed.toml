@@ -1,0 +1,83 @@
+# ==============================================================================
+# L3-Governed 标准清单样板（强状态机与门禁管控型 Workspace）
+# 适用场景：车规/工程规范转换、合规审计签发、财务核算、生产变更发布
+# 特征：./bin 状态机独占阶段流转、持久账本与 sha256 所见即所批门禁，输出 runs/<id>/status.json
+# ==============================================================================
+
+[workspace]
+id = "example-governed-workspace"
+name = "强管控多阶段工程工作区样板"
+version = "1.0.0"
+spec_version = "1.0"
+profile = "L3-Governed"
+domain = "regulated-engineering"
+owners = ["domain-engineering-team"]
+description = "由确定性状态机驱动多阶段语义提取、规则核验、人工哈希签批与正式交付物生成。"
+
+[hosts]
+supported = ["codex_app_server", "codex_cli", "claude_code", "openclaw"]
+skills_dirs = [".agents/skills", ".claude/skills"]
+
+[hosts.instructions]
+default = "AGENTS.md"
+claude_code = "CLAUDE.md"
+
+[mounts]
+readonly = [
+  "workspace.toml",
+  "AGENTS.md",
+  "CLAUDE.md",
+  ".agents",
+  ".claude",
+  "bin",
+  ".runtime",
+  "schemas",
+  "policies",
+  "templates",
+]
+run_rw = "runs"
+
+[mounts.shared_rw]
+path = "shared"
+scope = "project"
+description = "存储跨运行复用的已批准项目级基线配置（不可变版本化落盘）。"
+
+[runtime]
+entrypoint = "bin/domain-engine"
+windows_entrypoint = "bin/domain-engine.cmd"
+kind = "python_offline_wheels"
+bootstrap_args = ["--bootstrap"]
+doctor_args = ["doctor"]
+
+[runtime.host_requirements]
+python = ">=3.12,<3.14"
+os = ["linux", "macos", "windows"]
+
+[capabilities.network]
+mode = "none"
+
+[permissions.action_gates]
+auto_allow = [
+  "bin/domain-engine --version",
+  "bin/domain-engine --help",
+  "bin/domain-engine doctor*",
+  "bin/domain-engine status*",
+  "bin/domain-engine *-prepare*",
+  "bin/domain-engine *-propose*",
+  "bin/domain-engine *-show*",
+]
+require_approval = [
+  "bin/domain-engine *-approve*",
+  "bin/domain-engine finalize*",
+  "bin/domain-engine seal*",
+]
+
+[governance]
+status_file = "status.json"
+hash_bound_approvals = true
+platform_enforced_gates = true
+restricted_subcommands = [
+  "stage-approve",
+  "finalize",
+  "seal",
+]
