@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://agent-design-spec.internal/workspace/v1.0/workspace-manifest.schema.json",
-  "title": "Enterprise Agent Workspace Manifest (workspace.toml)",
-  "description": "Machine-verifiable schema for workspace.toml under Enterprise Agent Workspace Specification v1.0.",
+  "$id": "https://agent-design-spec.internal/pack/v2.0/pack-manifest.schema.json",
+  "title": "Enterprise Capability Pack Manifest (pack.toml)",
+  "description": "Machine-verifiable schema for pack.toml under Enterprise Capability Pack Specification v2.0.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["workspace", "hosts", "mounts"],
+  "required": ["pack", "hosts"],
   "properties": {
-    "workspace": {
+    "pack": {
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "name", "version", "spec_version", "profile", "description"],
@@ -15,33 +15,33 @@
         "id": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]{1,62}$",
-          "description": "Globally unique kebab-case workspace identifier, e.g. 'uds-workspace'."
+          "description": "Globally unique kebab-case pack identifier used as namespace prefix (<id>:<skill>), e.g. 'uds' or 'incident-triage'."
         },
         "name": {
           "type": "string",
           "minLength": 1,
           "maxLength": 120,
-          "description": "Human-readable display name of the workspace."
+          "description": "Human-readable display name shown in the Capability Store."
         },
         "version": {
           "type": "string",
           "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
-          "description": "Semantic version of the workspace package."
+          "description": "Semantic version of the capability pack."
         },
         "spec_version": {
           "type": "string",
-          "const": "1.0",
-          "description": "Target Enterprise Agent Workspace Specification version."
+          "const": "2.0",
+          "description": "Target Enterprise Capability Pack Specification version."
         },
         "profile": {
           "type": "string",
           "enum": ["L1-Lite", "L2-Tool", "L3-Governed"],
-          "description": "Governance profile tier governing allowed capabilities and required gates."
+          "description": "Governance profile tier governing execution isolation, allowed capabilities, and required gates."
         },
         "domain": {
           "type": "string",
           "minLength": 1,
-          "description": "Business or engineering domain identifier."
+          "maxLength": 80
         },
         "owners": {
           "type": "array",
@@ -50,20 +50,28 @@
           "items": {
             "type": "string",
             "minLength": 1
-          },
-          "description": "Owning team identifiers or maintainer handles."
+          }
+        },
+        "tags": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
         },
         "description": {
           "type": "string",
           "minLength": 1,
-          "description": "Concise summary of the workspace's purpose and boundaries."
+          "maxLength": 500
         }
       }
     },
     "hosts": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["supported", "instructions", "skills_dirs"],
+      "required": ["supported", "execution_mode"],
       "properties": {
         "supported": {
           "type": "array",
@@ -74,87 +82,131 @@
             "enum": ["codex_app_server", "codex_cli", "claude_code", "openclaw"]
           }
         },
-        "instructions": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["default", "claude_code"],
-          "properties": {
-            "default": {
-              "type": "string",
-              "const": "AGENTS.md"
-            },
-            "claude_code": {
-              "type": "string",
-              "const": "CLAUDE.md"
-            }
-          }
+        "execution_mode": {
+          "type": "string",
+          "enum": ["inline_skill", "delegated_agent"],
+          "description": "'inline_skill' expands skills in the root conversation thread (L1-Lite); 'delegated_agent' spawns an isolated sub-thread with dedicated cwd and sandbox policy (L2/L3)."
         },
-        "skills_dirs": {
-          "type": "array",
-          "minItems": 2,
-          "maxItems": 2,
-          "uniqueItems": true,
-          "contains": {
-            "const": ".agents/skills"
+        "default_agent": {
+          "type": "string",
+          "pattern": "^agents/[a-zA-Z0-9._-]+\\.md$",
+          "description": "Specialist subagent markdown path relative to pack root when execution_mode is 'delegated_agent'."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "execution_mode": { "const": "delegated_agent" } }
           },
-          "items": {
+          "then": {
+            "required": ["default_agent"]
+          }
+        }
+      ]
+    },
+    "entrypoints": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Structured launch actions exposed in the Capability Store and via /<pack_id>:<slash_command>.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "description"],
+        "properties": {
+          "id": {
             "type": "string",
-            "enum": [".agents/skills", ".claude/skills"]
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "slash_command": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+            "description": "Exposed to users as /<pack.id>:<slash_command>."
+          },
+          "skill": {
+            "type": "string",
+            "pattern": "^skills/[a-zA-Z0-9._-]+/SKILL\\.md$"
+          },
+          "agent": {
+            "type": "string",
+            "pattern": "^agents/[a-zA-Z0-9._-]+\\.md$"
+          },
+          "input_schema": {
+            "type": "string",
+            "pattern": "^schemas/[a-zA-Z0-9._/-]+\\.schema\\.json$",
+            "description": "Relative path to JSON Schema describing structured launch parameters."
+          },
+          "file_slots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["slot", "label", "required"],
+              "properties": {
+                "slot": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "multiple": {
+                  "type": "boolean"
+                },
+                "accept": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
           }
         }
       }
     },
-    "mounts": {
+    "storage": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["readonly", "run_rw"],
       "properties": {
-        "readonly": {
-          "type": "array",
-          "minItems": 4,
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "enum": [
-              "workspace.toml",
-              "AGENTS.md",
-              "CLAUDE.md",
-              ".agents",
-              ".claude",
-              "bin",
-              ".runtime",
-              "schemas",
-              "policies",
-              "references",
-              "templates"
-            ]
-          },
-          "description": "Top-level read-only paths mounted immutably by the host platform."
-        },
-        "shared_rw": {
+        "shared": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["path", "scope", "description"],
+          "required": ["enabled", "scope", "description"],
           "properties": {
-            "path": {
-              "type": "string",
-              "const": "shared"
+            "enabled": {
+              "type": "boolean"
             },
             "scope": {
               "type": "string",
-              "enum": ["project", "tenant", "workspace"],
-              "description": "Isolation boundary when mounted by the multi-tenant enterprise platform."
+              "enum": ["project", "tenant", "pack"],
+              "description": "Isolation scope for ${AGENT_SHARED_DIR} provisioned by the platform."
             },
             "description": {
               "type": "string",
               "minLength": 1
             }
           }
-        },
-        "run_rw": {
-          "type": "string",
-          "const": "runs",
-          "description": "Per-run isolated writable sandbox root directory."
         }
       }
     },
@@ -166,16 +218,16 @@
         "entrypoint": {
           "type": "string",
           "pattern": "^bin/[a-zA-Z0-9._-]+$",
-          "description": "POSIX executable path relative to workspace root."
+          "description": "POSIX executable path relative to ${PACK_ROOT}."
         },
         "windows_entrypoint": {
           "type": "string",
           "pattern": "^bin/[a-zA-Z0-9._-]+\\.(cmd|bat|exe)$",
-          "description": "Optional Windows launcher path relative to workspace root."
+          "description": "Optional Windows launcher path relative to ${PACK_ROOT}."
         },
         "kind": {
           "type": "string",
-          "enum": ["python_offline_wheels", "native_binary", "node_bundle", "shell"]
+          "enum": ["python_uv", "python_offline_wheels", "native_binary", "node_bundle", "shell"]
         },
         "host_requirements": {
           "type": "object",
@@ -333,7 +385,7 @@
               "type": "array",
               "uniqueItems": true,
               "items": { "type": "string", "minLength": 1 },
-              "description": "Read-only or local deterministic command/MCP tool patterns safe for unattended execution."
+              "description": "Read-only or local deterministic command (${PACK_ROOT}/bin/...) and MCP tool patterns safe for unattended execution."
             },
             "require_approval": {
               "type": "array",
@@ -342,13 +394,19 @@
               "description": "External write or destructive command/MCP patterns that MUST be intercepted by the Host Harness before execution."
             }
           }
+        },
+        "excluded_host_tools": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Optional host built-in tools disabled while this pack executes in a delegated thread."
         }
       }
     },
     "governance": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["status_file", "hash_bound_approvals", "platform_enforced_gates"],
+      "required": ["status_file", "hash_bound_approvals", "platform_enforced_gates", "gates"],
       "properties": {
         "status_file": {
           "type": "string",
@@ -367,7 +425,44 @@
             "type": "string",
             "minLength": 1
           },
-          "description": "CLI subcommands blocked from direct LLM execution when platform_enforced_gates is true."
+          "description": "CLI subcommands blocked from direct LLM execution in the sandbox when platform_enforced_gates is true."
+        },
+        "gates": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "Declarative gate action templates keyed by gate_id; prevents raw command injection from writable status.json.",
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["title", "approve_argv"],
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "approve_argv": {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "Declarative argv template executed by the trusted platform backend upon human approval."
+                },
+                "reject_argv": {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "Optional declarative argv template executed when the reviewer rejects or requests revision."
+                }
+              }
+            }
+          },
+          "additionalProperties": false
         }
       },
       "allOf": [
@@ -389,12 +484,17 @@
     {
       "if": {
         "properties": {
-          "workspace": {
+          "pack": {
             "properties": { "profile": { "const": "L1-Lite" } }
           }
         }
       },
       "then": {
+        "properties": {
+          "hosts": {
+            "properties": { "execution_mode": { "const": "inline_skill" } }
+          }
+        },
         "not": {
           "anyOf": [
             { "required": ["runtime"] },
@@ -406,7 +506,7 @@
     {
       "if": {
         "properties": {
-          "workspace": {
+          "pack": {
             "properties": { "profile": { "enum": ["L2-Tool", "L3-Governed"] } }
           }
         }
@@ -418,7 +518,7 @@
     {
       "if": {
         "properties": {
-          "workspace": {
+          "pack": {
             "properties": { "profile": { "const": "L3-Governed" } }
           }
         }
@@ -426,19 +526,13 @@
       "then": {
         "required": ["runtime", "capabilities", "permissions", "governance"],
         "properties": {
-          "mounts": {
-            "properties": {
-              "readonly": {
-                "allOf": [
-                  { "contains": { "const": "bin" } },
-                  { "contains": { "const": "schemas" } }
-                ]
-              }
-            }
+          "hosts": {
+            "properties": { "execution_mode": { "const": "delegated_agent" } }
           },
           "governance": {
             "properties": {
-              "hash_bound_approvals": { "const": true }
+              "hash_bound_approvals": { "const": true },
+              "platform_enforced_gates": { "const": true }
             }
           }
         }

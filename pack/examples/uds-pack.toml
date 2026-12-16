@@ -1,0 +1,199 @@
+# ==============================================================================
+# 标杆参考实例：uds（车规 UDS 诊断规范提取与结构化测试用例生成能力包）
+# 对应项目：ai4uds（遵循 AGENT-PACK-SPEC-2.0 的 L3-Governed 生产级参考实现）
+# ==============================================================================
+
+[pack]
+id = "uds"
+name = "UDS 诊断规范提取与测试用例生成"
+version = "2.0.0"
+spec_version = "2.0"
+profile = "L3-Governed"
+domain = "automotive-uds-diagnostics"
+owners = ["ai4uds-core"]
+tags = ["automotive", "uds", "diagnostics", "test-generation"]
+description = "基于确定性 Python 双链状态机（统一八门禁 Extraction + 六层校验 Test v2）完成客户 UDS Excel 提取与公司测试用例交付。"
+
+[hosts]
+supported = ["codex_app_server", "codex_cli", "claude_code", "openclaw"]
+execution_mode = "delegated_agent"
+default_agent = "agents/uds-specialist.md"
+
+[[entrypoints]]
+id = "extract-and-generate"
+name = "UDS 调查表提取与用例生成"
+description = "上传客户 UDS 诊断调查表 Excel，经确定性状态机提取审核后自动产出标准测试用例集。"
+slash_command = "extract"
+agent = "agents/uds-specialist.md"
+skill = "skills/extraction-workflow/SKILL.md"
+input_schema = "schemas/uds-launch-params.schema.json"
+
+[[entrypoints.file_slots]]
+slot = "customer_questionnaire"
+label = "客户 UDS 诊断调查表 (.xlsx)"
+required = true
+multiple = false
+accept = [".xlsx", ".xlsm"]
+description = "客户原始 UDS 诊断规范 Excel 文件，平台将以只读模式挂载至 ${AGENT_RUN_DIR}/inputs/customer_questionnaire/。"
+
+[storage.shared]
+enabled = true
+scope = "project"
+description = "跨运行沉淀与复用的已批准 ProjectExtractionMethodProfile 2.0 与 ProjectTestProfile 不可变资产库。"
+
+[runtime]
+entrypoint = "bin/uds-converter"
+windows_entrypoint = "bin/uds-converter.cmd"
+kind = "python_uv"
+bootstrap_args = ["--bootstrap"]
+doctor_args = ["doctor"]
+
+[runtime.host_requirements]
+python = ">=3.12,<3.14"
+os = ["linux", "macos", "windows"]
+
+[capabilities.network]
+mode = "none"
+
+[permissions.action_gates]
+auto_allow = [
+  "${PACK_ROOT}/bin/uds-converter --version",
+  "${PACK_ROOT}/bin/uds-converter --help",
+  "${PACK_ROOT}/bin/uds-converter doctor*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow status*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow sources-read*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow joint-prepare*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow joint-propose*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow joint-show*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow content-prepare*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow content-review-prepare*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow content-show*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow content-checks-show*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow result-prepare*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow result-show*",
+  "${PACK_ROOT}/bin/uds-converter test-generation init*",
+  "${PACK_ROOT}/bin/uds-converter test-generation profiles*",
+  "${PACK_ROOT}/bin/uds-converter test-generation parameters-export*",
+  "${PACK_ROOT}/bin/uds-converter test-generation parameters-propose*",
+  "${PACK_ROOT}/bin/uds-converter test-generation planning-next*",
+  "${PACK_ROOT}/bin/uds-converter test-generation planning-submit*",
+  "${PACK_ROOT}/bin/uds-converter test-generation review-export*",
+]
+require_approval = [
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow sources-approve*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow joint-approve*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow content-approve*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow accept-warnings*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow finalize*",
+  "${PACK_ROOT}/bin/uds-converter extraction-workflow result-release*",
+  "${PACK_ROOT}/bin/uds-converter test-generation select-profile*",
+  "${PACK_ROOT}/bin/uds-converter test-generation parameters-approve*",
+  "${PACK_ROOT}/bin/uds-converter test-generation review-approve*",
+  "${PACK_ROOT}/bin/uds-converter test-generation seal*",
+]
+
+[governance]
+status_file = "status.json"
+hash_bound_approvals = true
+platform_enforced_gates = true
+restricted_subcommands = [
+  "sources-approve",
+  "joint-approve",
+  "content-approve",
+  "accept-warnings",
+  "finalize",
+  "result-release",
+  "parameters-approve",
+  "review-approve",
+  "seal",
+]
+
+[governance.gates.HC-01]
+title = "源表 Sheet 与范围识别确认"
+approve_argv = [
+  "${PACK_ROOT}/bin/uds-converter",
+  "extraction-workflow",
+  "sources-approve",
+  "--run-dir",
+  "{run_dir}",
+  "--expected-candidate-sha256",
+  "{view_sha256}",
+  "--actor",
+  "{platform.user_id}",
+  "--decision-reference",
+  "{platform.approval_id}",
+  "--operation-id",
+  "{platform.operation_id}",
+]
+
+[governance.gates.HC-02]
+title = "联合结构与字段归属审核"
+approve_argv = [
+  "${PACK_ROOT}/bin/uds-converter",
+  "extraction-workflow",
+  "joint-approve",
+  "--run-dir",
+  "{run_dir}",
+  "--expected-candidate-sha256",
+  "{view_sha256}",
+  "--actor",
+  "{platform.user_id}",
+  "--decision-reference",
+  "{platform.approval_id}",
+  "--operation-id",
+  "{platform.operation_id}",
+]
+
+[governance.gates.HC-03]
+title = "提取内容与规则校验审核"
+approve_argv = [
+  "${PACK_ROOT}/bin/uds-converter",
+  "extraction-workflow",
+  "content-approve",
+  "--run-dir",
+  "{run_dir}",
+  "--expected-candidate-sha256",
+  "{view_sha256}",
+  "--actor",
+  "{platform.user_id}",
+  "--decision-reference",
+  "{platform.approval_id}",
+  "--operation-id",
+  "{platform.operation_id}",
+]
+
+[governance.gates.HC-RELEASE]
+title = "规范提取结果正式签发"
+approve_argv = [
+  "${PACK_ROOT}/bin/uds-converter",
+  "extraction-workflow",
+  "result-release",
+  "--run-dir",
+  "{run_dir}",
+  "--expected-candidate-sha256",
+  "{view_sha256}",
+  "--actor",
+  "{platform.user_id}",
+  "--decision-reference",
+  "{platform.approval_id}",
+  "--operation-id",
+  "{platform.operation_id}",
+]
+
+[governance.gates.TG-SEAL]
+title = "UDS 测试用例集最终封存签发"
+approve_argv = [
+  "${PACK_ROOT}/bin/uds-converter",
+  "test-generation",
+  "seal",
+  "--run-dir",
+  "{run_dir}",
+  "--expected-candidate-sha256",
+  "{view_sha256}",
+  "--actor",
+  "{platform.user_id}",
+  "--decision-reference",
+  "{platform.approval_id}",
+  "--operation-id",
+  "{platform.operation_id}",
+]

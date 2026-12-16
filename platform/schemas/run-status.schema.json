@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://agent-design-spec.internal/workspace/v1.0/run-status.schema.json",
-  "title": "Agent Workspace Run Status & Gate Descriptor (runs/<run_id>/status.json)",
-  "description": "Standardized run-state, human checkpoint (HITL), and deliverable protocol between a Workspace and the Enterprise Agent Platform.",
+  "$id": "https://agent-design-spec.internal/platform/v2.0/run-status.schema.json",
+  "title": "Platform Run Status & Declarative Gate Descriptor (runs/<run_id>/status.json)",
+  "description": "Standardized run-state, declarative human checkpoint (HITL), and deliverable protocol between a Capability Pack and the Enterprise Agent Platform under Specification v2.0.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schema_version",
-    "workspace_id",
-    "workspace_version",
+    "pack_id",
+    "pack_version",
     "run_id",
     "profile",
     "phase",
@@ -20,13 +20,13 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "1.0"
+      "const": "2.0"
     },
-    "workspace_id": {
+    "pack_id": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{1,62}$"
     },
-    "workspace_version": {
+    "pack_version": {
       "type": "string",
       "minLength": 1
     },
@@ -63,80 +63,48 @@
     "summary": {
       "type": "string",
       "minLength": 1,
-      "description": "Human-readable status summary safe for display in Platform UI without leaking confidential payload cells."
+      "maxLength": 1000
     },
     "pending_gate": {
       "type": ["object", "null"],
       "additionalProperties": false,
+      "description": "Declarative gate payload. Contains ONLY data fields; executable argv is resolved strictly from read-only pack.toml [governance.gates.<gate_id>].",
       "required": [
         "gate_id",
         "gate_type",
         "title",
         "view_path",
-        "view_sha256",
-        "approval_action"
+        "view_sha256"
       ],
       "properties": {
         "gate_id": {
           "type": "string",
-          "minLength": 1
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "description": "Must match a declared gate key under [governance.gates] in pack.toml."
         },
         "gate_type": {
           "type": "string",
-          "enum": [
-            "milestone_approval",
-            "warning_acceptance",
-            "parameter_confirmation",
-            "release_authorization"
-          ]
+          "enum": ["milestone_approval", "risk_acceptance", "release_signoff"]
         },
         "title": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 120
         },
         "description": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
         },
         "view_path": {
           "type": "string",
           "pattern": "^views/[A-Za-z0-9._/-]+$",
-          "description": "Relative path within runs/<run_id>/ pointing to the exact artifact presented for human review."
+          "description": "Relative path within ${AGENT_RUN_DIR}/views/ rendered by the platform approval card."
         },
         "view_sha256": {
           "type": "string",
           "pattern": "^[a-f0-9]{64}$",
-          "description": "Deterministic SHA-256 hex digest of the review view bound to approval."
-        },
-        "approval_action": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["argv"],
-          "properties": {
-            "argv": {
-              "type": "array",
-              "minItems": 2,
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "description": "Command vector executed by the Platform backend substituting {platform.user_id}, {platform.approval_id}, and {platform.operation_id}."
-            }
-          }
-        },
-        "rejection_action": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["argv"],
-          "properties": {
-            "argv": {
-              "type": "array",
-              "minItems": 2,
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
-          }
+          "description": "Deterministic SHA-256 digest of the candidate/view verified by the platform and state machine."
         }
       }
     },
@@ -158,7 +126,7 @@
           "path": {
             "type": "string",
             "pattern": "^outputs/[A-Za-z0-9._/-]+$",
-            "description": "Relative path within runs/<run_id>/outputs/ ready for user download."
+            "description": "Relative path within ${AGENT_RUN_DIR}/outputs/ ready for user download and asset archival."
           },
           "media_type": {
             "type": "string",

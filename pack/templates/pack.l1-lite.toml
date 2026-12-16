@@ -1,0 +1,38 @@
+# ==============================================================================
+# L1-Lite 标准清单样板（知识与 SOP 型 Capability Pack）
+# 适用场景：技术方案评审、需求规格澄清、合规条款问答、标准文档撰写
+# 特征：无自定义代码工具 (bin/)、顶层会话按需内联展开 (inline_skill)、禁外网访问
+# ==============================================================================
+
+[pack]
+id = "arch-review"
+name = "企业技术方案规范审查助手"
+version = "0.1.0"
+spec_version = "2.0"
+profile = "L1-Lite"
+domain = "engineering-architecture"
+owners = ["architecture-committee"]
+tags = ["architecture", "review", "compliance"]
+description = "对照企业架构红线清单审查技术设计文档，输出带规则编号的问题分级报告。"
+
+[hosts]
+supported = ["codex_app_server", "codex_cli", "claude_code", "openclaw"]
+execution_mode = "inline_skill"
+
+[[entrypoints]]
+id = "review-design"
+name = "技术方案合规审查"
+description = "上传或粘贴架构设计文档，按企业架构红线逐项核查并生成评审报告。"
+slash_command = "review"
+skill = "skills/design-review/SKILL.md"
+
+[[entrypoints.file_slots]]
+slot = "design_doc"
+label = "待审架构设计文档"
+required = false
+multiple = false
+accept = [".md", ".pdf", ".docx"]
+description = "可选上传待评审的架构设计说明书。"
+
+[capabilities.network]
+mode = "none"

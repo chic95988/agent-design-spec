@@ -1,46 +1,46 @@
 # ==============================================================================
-# L2-Tool 标准清单样板（工具增强任务型 Workspace）
+# L2-Tool 标准清单样板（工具增强任务型 Capability Pack）
 # 适用场景：故障日志诊断、跨系统工单分流、数据分析、配置生成与校验
-# 特征：Agent 可灵活编排本地工具与 MCP 查询，但一切外部写操作均由宿主按 action_gates 硬拦截
+# 特征：平台拉起委托子线程 (delegated_agent)，灵活调用工具/MCP，外部写操作由 action_gates 硬拦截
 # ==============================================================================
 
-[workspace]
-id = "incident-triage-workspace"
+[pack]
+id = "incident-triage"
 name = "线上故障初筛与工单分流助手"
 version = "0.1.0"
-spec_version = "1.0"
+spec_version = "2.0"
 profile = "L2-Tool"
 domain = "sre-operations"
 owners = ["platform-sre-team"]
+tags = ["sre", "incident", "jira"]
 description = "聚合检索监控日志、通过本地确定性工具做特征归因，并在人工授权后创建标准缺陷工单。"
 
 [hosts]
 supported = ["codex_app_server", "codex_cli", "claude_code", "openclaw"]
-skills_dirs = [".agents/skills", ".claude/skills"]
+execution_mode = "delegated_agent"
+default_agent = "agents/triage-specialist.md"
 
-[hosts.instructions]
-default = "AGENTS.md"
-claude_code = "CLAUDE.md"
+[[entrypoints]]
+id = "analyze-incident"
+name = "线上告警归因与建单"
+description = "输入告警服务名与时间窗口，自动拉取日志完成根因初筛并起草缺陷工单。"
+slash_command = "triage"
+agent = "agents/triage-specialist.md"
+skill = "skills/log-triage/SKILL.md"
+input_schema = "schemas/triage-input.schema.json"
 
-[mounts]
-readonly = [
-  "workspace.toml",
-  "AGENTS.md",
-  "CLAUDE.md",
-  ".agents",
-  ".claude",
-  "bin",
-  ".runtime",
-  "schemas",
-  "references",
-  "templates",
-]
-run_rw = "runs"
+[[entrypoints.file_slots]]
+slot = "raw_logs"
+label = "离线错误日志样本"
+required = false
+multiple = true
+accept = [".log", ".txt", ".json"]
 
 [runtime]
 entrypoint = "bin/triage-cli"
 windows_entrypoint = "bin/triage-cli.cmd"
-kind = "python_offline_wheels"
+# 默认推荐 python_uv：包内仅带编译后业务包与 uv.lock，由平台上架期联网拉取第三方依赖；物理断网机房可改为 python_offline_wheels
+kind = "python_uv"
 bootstrap_args = ["--bootstrap"]
 doctor_args = ["doctor"]
 
@@ -55,7 +55,7 @@ allowed_hosts = ["log-gateway.internal.example.com"]
 [[capabilities.secrets]]
 name = "LOG_GATEWAY_TOKEN"
 required = true
-description = "只读检索线上聚合日志网关所需的访问令牌（由宿主注入，严禁硬编码）。"
+description = "只读检索线上聚合日志网关所需的访问令牌（由平台安全凭据库注入，严禁硬编码）。"
 
 [[capabilities.mcp_servers]]
 id = "enterprise-jira"
@@ -65,18 +65,16 @@ mutating_tools = ["create_issue", "add_comment", "transition_issue"]
 description = "企业研发缺陷与工单系统连接器。"
 
 [permissions.action_gates]
-# 只读查询与本地确定性校验允许无感执行
 auto_allow = [
-  "bin/triage-cli --version",
-  "bin/triage-cli --help",
-  "bin/triage-cli doctor*",
-  "bin/triage-cli parse-log*",
-  "bin/triage-cli validate-report*",
+  "${PACK_ROOT}/bin/triage-cli --version",
+  "${PACK_ROOT}/bin/triage-cli --help",
+  "${PACK_ROOT}/bin/triage-cli doctor*",
+  "${PACK_ROOT}/bin/triage-cli parse-log*",
+  "${PACK_ROOT}/bin/triage-cli validate-report*",
   "mcp:enterprise-jira:search_issues",
   "mcp:enterprise-jira:get_issue",
   "mcp:enterprise-jira:list_components",
 ]
-# 任何写入外部系统的操作必须由宿主 Harness 在执行前强制挂起并由人类确认
 require_approval = [
   "mcp:enterprise-jira:create_issue",
   "mcp:enterprise-jira:add_comment",

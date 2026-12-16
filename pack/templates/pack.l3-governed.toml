@@ -1,0 +1,126 @@
+# ==============================================================================
+# L3-Governed 标准清单样板（强状态机与门禁管控型 Capability Pack）
+# 适用场景：车规/工程规范转换、合规审计签发、财务核算、生产变更发布
+# 特征：隔离委托子线程 + ./bin 状态机独占流转 + 声明式门禁模板 + sha256 所见即所批
+# ==============================================================================
+
+[pack]
+id = "regulated-workflow"
+name = "强管控多阶段工程能力包样板"
+version = "1.0.0"
+spec_version = "2.0"
+profile = "L3-Governed"
+domain = "regulated-engineering"
+owners = ["domain-engineering-team"]
+tags = ["governed", "audit", "state-machine"]
+description = "由确定性状态机驱动多阶段语义提取、规则核验、人工哈希签批与正式交付物生成。"
+
+[hosts]
+supported = ["codex_app_server", "codex_cli", "claude_code", "openclaw"]
+execution_mode = "delegated_agent"
+default_agent = "agents/domain-specialist.md"
+
+[[entrypoints]]
+id = "run-workflow"
+name = "发起受控工程转换流水线"
+description = "上传源规范文件并指定项目参数，启动带里程碑哈希门禁的多阶段转换任务。"
+slash_command = "start"
+agent = "agents/domain-specialist.md"
+input_schema = "schemas/workflow-input.schema.json"
+
+[[entrypoints.file_slots]]
+slot = "source_spec"
+label = "客户源规范文档"
+required = true
+multiple = false
+accept = [".xlsx", ".docx", ".pdf"]
+
+[storage.shared]
+enabled = true
+scope = "project"
+description = "存储跨运行复用的已批准项目级基线配置（不可变版本化落盘至 ${AGENT_SHARED_DIR}）。"
+
+[runtime]
+entrypoint = "bin/domain-engine"
+windows_entrypoint = "bin/domain-engine.cmd"
+# 默认推荐 python_uv（上架期按 uv.lock 联网固化，运行期仍按 network.mode="none" 严格禁网）；断网机房可改为 python_offline_wheels
+kind = "python_uv"
+bootstrap_args = ["--bootstrap"]
+doctor_args = ["doctor"]
+
+[runtime.host_requirements]
+python = ">=3.12,<3.14"
+os = ["linux", "macos", "windows"]
+
+[capabilities.network]
+mode = "none"
+
+[permissions.action_gates]
+auto_allow = [
+  "${PACK_ROOT}/bin/domain-engine --version",
+  "${PACK_ROOT}/bin/domain-engine --help",
+  "${PACK_ROOT}/bin/domain-engine doctor*",
+  "${PACK_ROOT}/bin/domain-engine status*",
+  "${PACK_ROOT}/bin/domain-engine *-prepare*",
+  "${PACK_ROOT}/bin/domain-engine *-propose*",
+  "${PACK_ROOT}/bin/domain-engine *-show*",
+]
+require_approval = [
+  "${PACK_ROOT}/bin/domain-engine *-approve*",
+  "${PACK_ROOT}/bin/domain-engine finalize*",
+  "${PACK_ROOT}/bin/domain-engine seal*",
+]
+
+[governance]
+status_file = "status.json"
+hash_bound_approvals = true
+platform_enforced_gates = true
+restricted_subcommands = [
+  "stage-approve",
+  "finalize",
+  "seal",
+]
+
+[governance.gates.GATE-01]
+title = "阶段提取结果审核与哈希签批"
+approve_argv = [
+  "${PACK_ROOT}/bin/domain-engine",
+  "stage-approve",
+  "--run-dir",
+  "{run_dir}",
+  "--expected-sha256",
+  "{view_sha256}",
+  "--actor",
+  "{platform.user_id}",
+  "--decision-reference",
+  "{platform.approval_id}",
+  "--operation-id",
+  "{platform.operation_id}",
+]
+reject_argv = [
+  "${PACK_ROOT}/bin/domain-engine",
+  "stage-reject",
+  "--run-dir",
+  "{run_dir}",
+  "--actor",
+  "{platform.user_id}",
+  "--reason",
+  "{platform.comment}",
+]
+
+[governance.gates.GATE-SEAL]
+title = "最终交付物封存签发"
+approve_argv = [
+  "${PACK_ROOT}/bin/domain-engine",
+  "seal",
+  "--run-dir",
+  "{run_dir}",
+  "--expected-sha256",
+  "{view_sha256}",
+  "--actor",
+  "{platform.user_id}",
+  "--decision-reference",
+  "{platform.approval_id}",
+  "--operation-id",
+  "{platform.operation_id}",
+]
